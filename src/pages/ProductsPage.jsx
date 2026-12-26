@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { getProducts, getCategories } from "../features/products/services/productService";
+import { getCategories, filterProducts } from "../features/products/services/productService";
 import ProductCard from "../features/products/components/ProductCard";
 
 export default function ProductsPage() {
@@ -16,26 +16,40 @@ export default function ProductsPage() {
     const productsPerPage = 8;
 
     useEffect(() => {
+        let ignore = false;
+
+        getCategories().then((categories) => {
+            if (!ignore) setCategories(categories);
+        })
+
+        return () => {
+            ignore = true;
+        }
+    }, [])
+
+    useEffect(() => {
+        let ignore = false;
+
         async function load() {
             setLoading(true);
             // Currently just loads all products — students should use filterProducts()
-            const allProducts = await getProducts();
+            const allProducts = await filterProducts({search:search, category:selectedCategory, sortBy: sortBy, sortOrder: sortOrder, page:currentPage, limit: productsPerPage});
+            
+            if(ignore) return;
+            
             setProducts(allProducts);
-            const cats = await getCategories();
-            setCategories(cats);
-            // Simulate a short loading time so the spinner is visible
-            setTimeout(() => setLoading(false), 600);
+            setLoading(false);
         }
         load();
-    }, []);
+
+        return () => {
+            ignore = true
+        }
+    }, [search, selectedCategory, sortBy, sortOrder, currentPage, productsPerPage]);
 
     // Basic client-side pagination (not using filterProducts — student task)
-    const startIndex = (currentPage - 1) * productsPerPage;
-    const paginatedProducts = products.slice(
-        startIndex,
-        startIndex + productsPerPage
-    );
-    const totalPages = Math.ceil(products.length / productsPerPage);
+    const paginatedProducts = products.data;
+    const totalPages = products.totalPages;
 
     return (
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
@@ -43,7 +57,7 @@ export default function ProductsPage() {
             <div className="mb-8">
                 <h1 className="text-3xl font-bold text-gray-900 mb-2">All Products</h1>
                 <p className="text-gray-500">
-                    Browse our collection of {products.length} premium products
+                    Browse our collection of {products.total} premium products
                 </p>
             </div>
 
@@ -69,7 +83,10 @@ export default function ProductsPage() {
                             type="text"
                             placeholder="Search products..."
                             value={search}
-                            onChange={(e) => setSearch(e.target.value)}
+                            onChange={(e) => {
+                                setSearch(e.target.value)
+                                setCurrentPage(1);
+                            }}
                             className="w-full pl-10 pr-4 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent"
                         />
                     </div>
@@ -77,7 +94,10 @@ export default function ProductsPage() {
                     {/* Category Filter */}
                     <select
                         value={selectedCategory}
-                        onChange={(e) => setSelectedCategory(e.target.value)}
+                        onChange={(e) => {
+                            setSelectedCategory(e.target.value);
+                            setCurrentPage(1);
+                        }}
                         className="px-4 py-2.5 border border-gray-200 rounded-xl text-sm text-gray-600 focus:outline-none focus:ring-2 focus:ring-primary-500 bg-white"
                     >
                         <option value="">All Categories</option>
@@ -95,6 +115,7 @@ export default function ProductsPage() {
                             const [by, order] = e.target.value.split("-");
                             setSortBy(by);
                             setSortOrder(order);
+                            setCurrentPage(1);
                         }}
                         className="px-4 py-2.5 border border-gray-200 rounded-xl text-sm text-gray-600 focus:outline-none focus:ring-2 focus:ring-primary-500 bg-white"
                     >
