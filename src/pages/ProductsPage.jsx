@@ -1,19 +1,47 @@
 import { useState, useEffect } from "react";
 import { getCategories, filterProducts } from "../features/products/services/productService";
 import ProductCard from "../features/products/components/ProductCard";
+import { useSearchParams } from "react-router-dom";
+
+const defaultSearchParams = {
+    search: "",
+    category: "",
+    sortBy: "title",
+    sortOrder: "asc",
+    page: 1,
+};
 
 export default function ProductsPage() {
     const [products, setProducts] = useState([]);
     const [categories, setCategories] = useState([]);
     const [loading, setLoading] = useState(true);
 
-    // Basic state — not wired to filterProducts yet (student task)
-    const [search, setSearch] = useState("");
-    const [selectedCategory, setSelectedCategory] = useState("");
-    const [sortBy, setSortBy] = useState("title");
-    const [sortOrder, setSortOrder] = useState("asc");
-    const [currentPage, setCurrentPage] = useState(1);
+    const [searchParams, setSearchParams] = useSearchParams();
+    const search = searchParams.get("search") ?? defaultSearchParams.search;
+    const category = searchParams.get("category") ?? defaultSearchParams.category;
+    const sortBy = searchParams.get("sortBy") ?? defaultSearchParams.sortBy;
+    const sortOrder = searchParams.get("sortOrder") ?? defaultSearchParams.sortOrder;
+    const requestedPage = Number(searchParams.get("page"));
+    const currentPage = Number.isSafeInteger(requestedPage) && requestedPage > 0
+        ? requestedPage
+        : defaultSearchParams.page;
     const productsPerPage = 8;
+
+    function updateSearchParams(changes) {
+        setSearchParams((previousParams) => {
+            const nextParams = new URLSearchParams(previousParams);
+
+            for (const [key, value] of Object.entries(changes)) {
+                if (value === defaultSearchParams[key]) {
+                    nextParams.delete(key);
+                } else {
+                    nextParams.set(key, value);
+                }
+            }
+
+            return nextParams;
+        });
+    }
 
     useEffect(() => {
         let ignore = false;
@@ -32,11 +60,17 @@ export default function ProductsPage() {
 
         async function load() {
             setLoading(true);
-            // Currently just loads all products — students should use filterProducts()
-            const allProducts = await filterProducts({search:search, category:selectedCategory, sortBy: sortBy, sortOrder: sortOrder, page:currentPage, limit: productsPerPage});
-            
-            if(ignore) return;
-            
+            const allProducts = await filterProducts({
+                search,
+                category,
+                sortBy,
+                sortOrder,
+                page: currentPage,
+                limit: productsPerPage,
+            });
+
+            if (ignore) return;
+
             setProducts(allProducts);
             setLoading(false);
         }
@@ -45,9 +79,8 @@ export default function ProductsPage() {
         return () => {
             ignore = true
         }
-    }, [search, selectedCategory, sortBy, sortOrder, currentPage, productsPerPage]);
+    }, [search, category, sortBy, sortOrder, currentPage, productsPerPage]);
 
-    // Basic client-side pagination (not using filterProducts — student task)
     const paginatedProducts = products.data;
     const totalPages = products.totalPages;
 
@@ -83,21 +116,15 @@ export default function ProductsPage() {
                             type="text"
                             placeholder="Search products..."
                             value={search}
-                            onChange={(e) => {
-                                setSearch(e.target.value)
-                                setCurrentPage(1);
-                            }}
+                            onChange={(e) => updateSearchParams({ search: e.target.value, page: 1 })}
                             className="w-full pl-10 pr-4 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent"
                         />
                     </div>
 
                     {/* Category Filter */}
                     <select
-                        value={selectedCategory}
-                        onChange={(e) => {
-                            setSelectedCategory(e.target.value);
-                            setCurrentPage(1);
-                        }}
+                        value={category}
+                        onChange={(e) => updateSearchParams({ category: e.target.value, page: 1 })}
                         className="px-4 py-2.5 border border-gray-200 rounded-xl text-sm text-gray-600 focus:outline-none focus:ring-2 focus:ring-primary-500 bg-white"
                     >
                         <option value="">All Categories</option>
@@ -113,9 +140,7 @@ export default function ProductsPage() {
                         value={`${sortBy}-${sortOrder}`}
                         onChange={(e) => {
                             const [by, order] = e.target.value.split("-");
-                            setSortBy(by);
-                            setSortOrder(order);
-                            setCurrentPage(1);
+                            updateSearchParams({ sortBy: by, sortOrder: order, page: 1 });
                         }}
                         className="px-4 py-2.5 border border-gray-200 rounded-xl text-sm text-gray-600 focus:outline-none focus:ring-2 focus:ring-primary-500 bg-white"
                     >
@@ -167,7 +192,7 @@ export default function ProductsPage() {
                     {totalPages > 1 && (
                         <div className="flex items-center justify-center gap-2">
                             <button
-                                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                                onClick={() => updateSearchParams({ page: currentPage - 1 })}
                                 disabled={currentPage === 1}
                                 className="px-4 py-2 border border-gray-200 rounded-lg text-sm font-medium text-gray-600 hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
                             >
@@ -177,7 +202,7 @@ export default function ProductsPage() {
                                 (pageNum) => (
                                     <button
                                         key={pageNum}
-                                        onClick={() => setCurrentPage(pageNum)}
+                                        onClick={() => updateSearchParams({ page: pageNum })}
                                         className={`w-10 h-10 rounded-lg text-sm font-medium transition-colors ${currentPage === pageNum
                                             ? "bg-primary-600 text-white"
                                             : "text-gray-600 hover:bg-gray-50"
@@ -188,10 +213,8 @@ export default function ProductsPage() {
                                 )
                             )}
                             <button
-                                onClick={() =>
-                                    setCurrentPage((p) => Math.min(totalPages, p + 1))
-                                }
-                                disabled={currentPage === totalPages}
+                                onClick={() => updateSearchParams({ page: currentPage + 1 })}
+                                disabled={currentPage >= totalPages}
                                 className="px-4 py-2 border border-gray-200 rounded-lg text-sm font-medium text-gray-600 hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
                             >
                                 Next
